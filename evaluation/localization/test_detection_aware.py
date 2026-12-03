@@ -2,7 +2,7 @@ import csv
 from pathlib import Path
 from collections import Counter
 
-from acoustic.detection_aware_tracker import (
+from localization.detection_aware_tracker import (
     DetectionAwareTracker
 )
 

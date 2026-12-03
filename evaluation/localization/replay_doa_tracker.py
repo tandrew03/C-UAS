@@ -7,8 +7,8 @@ import sys
 import numpy as np
 import soundfile as sf
 
-from acoustic.evaluate_doa import FS, estimate_azimuth
-from acoustic.bearing_tracker import BearingTracker
+from localization.doa import FS, estimate_azimuth
+from localization.bearing_tracker import BearingTracker
 
 OUT = Path("logs/doa_tracker_replay")
 OUT.mkdir(parents=True, exist_ok=True)

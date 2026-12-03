@@ -9,7 +9,7 @@ import json
 import sys
 
 # Support existing absolute imports inside acoustic modules.
-ROOT_DIR = Path(__file__).resolve().parents[1]
+ROOT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT_DIR / "acoustic"))
 
 import numpy as np
@@ -18,8 +18,8 @@ import torch
 from scipy.signal import resample_poly
 
 from acoustic.model import DroneDetectionModel
-from acoustic.evaluate_doa import estimate_azimuth
-from acoustic.detection_aware_tracker import DetectionAwareTracker
+from localization.doa import estimate_azimuth
+from localization.detection_aware_tracker import DetectionAwareTracker
 
 
 ROOT = Path("data/raw/Nov19_Multimodal")

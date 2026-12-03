@@ -186,7 +186,7 @@ def replay_session(meta):
         "counts": {
             mode: counts[mode] for mode in MODES
         },
-        "timeline_csv": str(csv_path),
+        "timeline_csv": csv_path.as_posix(),
         "synchronization_status":
             "provisional_software_timestamps",
         "angularly_calibrated": False,

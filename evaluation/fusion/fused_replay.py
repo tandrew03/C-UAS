@@ -9,13 +9,13 @@ import soundfile as sf
 import torch
 from scipy.signal import resample_poly
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "acoustic"))
 
 from acoustic.model import DroneDetectionModel
-from acoustic.evaluate_doa import estimate_azimuth
-from acoustic.bearing_tracker import BearingTracker
+from localization.doa import estimate_azimuth
+from localization.bearing_tracker import BearingTracker
 
 FS = 48000
 WINDOW = 24000

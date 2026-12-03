@@ -2,11 +2,11 @@
 import torch
 from torch import nn
 
-from feature_extraction import FeatureExtraction
-from CNN_lin_proj import CNNProjection
-from conformer import SmallConformerEncoder
-from temporal_pooling import MaskedMeanPooling
-from classification import BinaryDetectionHead
+from acoustic.feature_extraction import FeatureExtraction
+from acoustic.CNN_lin_proj import CNNProjection
+from acoustic.conformer import SmallConformerEncoder
+from acoustic.temporal_pooling import MaskedMeanPooling
+from acoustic.classification import BinaryDetectionHead
 
 
 class DroneDetectionModel(nn.Module):

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from acoustic.bearing_tracker import BearingTracker
+from localization.bearing_tracker import BearingTracker
 
 
 @dataclass

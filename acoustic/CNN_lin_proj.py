@@ -10,7 +10,7 @@
 import torch
 import torch.nn as nn
 
-from feature_extraction import FeatureExtraction
+from acoustic.feature_extraction import FeatureExtraction
 from torch.utils.data import DataLoader
 
 
@@ -75,7 +75,7 @@ class CNNProjection(nn.Module):
         return x, output_lengths
 
 
-from feature_extraction import FeatureExtraction
+from acoustic.feature_extraction import FeatureExtraction
 from torch.utils.data import DataLoader
 
 

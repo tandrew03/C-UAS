@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-from acoustic.detection_aware_tracker import DetectionAwareTracker
+from localization.detection_aware_tracker import DetectionAwareTracker
 
 INPUT = Path("logs/acoustic_fused")
 OUTPUT = Path("logs/acoustic_fusion_events")
