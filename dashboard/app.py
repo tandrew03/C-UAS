@@ -504,14 +504,24 @@ class CameraTrackingApp(tk.Tk):
                 except (TypeError, ValueError):
                     self.acoustic_vars["snr"].set(str(snr))
 
-            # Mark the acoustic branch as healthy after receiving live data.
-            self._set_health_status(
-                "acoustic",
-                "SIMULATED" if replay_mode else "HEALTHY"
+            # Sensor health must come from the backend, not dictionary presence.
+            has_observation = any(
+                acoustic.get(key) is not None
+                for key in (
+                    "bearing", "bearing_deg", "azimuth",
+                    "drone_probability", "probability",
+                    "snr", "snr_db", "signal_to_noise_ratio",
+                )
             )
 
-            # Log the first live acoustic observation without filling the log repeatedly.
-            if not self.acoustic_data_logged:
+            if replay_mode:
+                self._set_health_status("acoustic", "SIMULATED")
+            elif acoustic.get("healthy") is False:
+                self._set_health_status("acoustic", "OFFLINE")
+            elif acoustic.get("healthy") is True or has_observation:
+                self._set_health_status("acoustic", "HEALTHY")
+
+            if has_observation and not self.acoustic_data_logged:
                 self._write_log("Acoustic observation received from backend")
                 self.acoustic_data_logged = True
 
