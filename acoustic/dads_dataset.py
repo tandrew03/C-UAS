@@ -26,7 +26,7 @@ class DADSAudio(Dataset):
         if not records or "n_samples" not in records[0]:
             raise ValueError(
                 "DADS index must contain n_samples. "
-                "Run acoustic/audit_dads_durations.py first."
+                "Run training/acoustic/audit_dads_durations.py first."
             )
 
         self.records = [
