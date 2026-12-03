@@ -1,12 +1,18 @@
 """Evaluate stronger thermal track confirmation on all five sessions."""
 
+import os
 from pathlib import Path
 import numpy as np
 
 import thermal.temporal_tracker as baseline
 
-# Preserve the original baseline outputs.
-baseline.OUT = Path("logs/thermal_tracking_v2")
+# Configurable evaluation output directory.
+baseline.OUT = Path(
+    os.environ.get(
+        "THERMAL_EVAL_OUT",
+        "logs/thermal_tracking_pts",
+    )
+)
 baseline.OUT.mkdir(parents=True, exist_ok=True)
 
 THRESHOLD = 60
