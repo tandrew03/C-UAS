@@ -3,10 +3,11 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from supabase import Client, create_client
 
+import threading
 # loading supabase credentials from .env
 try:
     from dotenv import load_dotenv
@@ -21,6 +22,32 @@ SUPABASE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 # Fast API
 app = FastAPI(title="Drone Detection Supabase API", version="2.1.0")
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+# The latest annotated YOLO frame is kept in backend memory for dashboard streaming.
+latest_frame_bytes: bytes | None = None
+latest_frame_lock = threading.Lock()
+
+
+# Receive the latest annotated YOLO frame without storing every video frame in Supabase.
+@app.post("/api/v1/camera/frame")
+async def receive_camera_frame(request: Request):
+    global latest_frame_bytes
+    frame = await request.body()
+    if not frame:
+        raise HTTPException(status_code=400, detail="Frame body is empty")
+    with latest_frame_lock:
+        latest_frame_bytes = frame
+    return {"status": "ok", "bytes": len(frame)}
+
+
+# Return the latest annotated frame for the Tkinter dashboard.
+@app.get("/api/v1/camera/frame")
+def get_camera_frame():
+    with latest_frame_lock:
+        frame = latest_frame_bytes
+    if not frame:
+        raise HTTPException(status_code=404, detail="No camera frame available")
+    return Response(content=frame, media_type="image/jpeg")
 
 
 #database tables & their PK's
@@ -65,6 +92,25 @@ class SensorPayload(BaseModel):
     visual_angle: float = Field(default=0.0, ge=0.0, le=360.0)
     modality: str = Field(default="visual")
 
+
+# Validated input sent by the YOLO visual detector.
+class VisualObservationPayload(BaseModel):
+    sensor_id: UUID
+    observed_at: datetime
+    class_name: str
+    class_probability: float = Field(ge=0.0, le=1.0)
+    visual_confidence: float = Field(ge=0.0, le=1.0)
+    bbox_x: float = Field(ge=0.0, le=1.0)
+    bbox_y: float = Field(ge=0.0, le=1.0)
+    bbox_width: float = Field(ge=0.0, le=1.0)
+    bbox_height: float = Field(ge=0.0, le=1.0)
+    center_x: float = Field(ge=0.0, le=1.0)
+    center_y: float = Field(ge=0.0, le=1.0)
+    track_id: int | None = None
+    frame_width: int = Field(gt=0)
+    frame_height: int = Field(gt=0)
+    model_version: str = "YOLO12"
+    metadata: dict[str, Any] = Field(default_factory=dict)
 # Validate a resource name and return its primary-key column
 def check_table(table: str) -> str:
     if table not in TABLES:
@@ -139,20 +185,6 @@ def health():
         raise HTTPException(503, detail=exc.detail) from exc
 
 
-@app.get("/api/v1/dashboard/summary")
-def dashboard_summary():
-    return {
-        "enabled_sensors": count_enabled_sensors(),
-        "total_sensors": count_rows("sensors", "sensor_id"),
-        "active_tracks": count_active_tracks(),
-        "active_alerts": count_active_alerts(),
-        "total_acoustic_observations": count_rows("acoustic_observations", "acoustic_id"),
-        "total_visual_observations": count_rows("visual_observations", "visual_id"),
-        "total_fusion_observations": count_rows("fusion_observations", "fusion_id"),
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-    }
-
-
 def count_enabled_sensors() -> int:
     try:
         response = supabase.table("sensors").select(
@@ -175,12 +207,176 @@ def count_active_tracks() -> int:
 
 def count_active_alerts() -> int:
     try:
-        response = supabase.table("alerts").select(
-            "alert_id", count="exact", head=True
-        ).eq("status", "active").execute()
-        return response.count or 0
+        # Read alert rows and count active statuses in Python.
+        # This avoids relying on a database filter that may be failing.
+        response = (
+            supabase
+            .table("alerts")
+            .select("alert_id,status")
+            .execute()
+        )
+
+        alerts = response.data or []
+
+        active_statuses = {
+            "active",
+            "open",
+            "new",
+            "triggered",
+            "unresolved",
+        }
+
+        return sum(
+            1
+            for alert in alerts
+            if str(alert.get("status", "")).strip().lower()
+            in active_statuses
+        )
+
     except Exception as exc:
-        raise HTTPException(502, f"Supabase count failed for alerts: {exc}") from exc
+        print(f"Active alert count failed: {repr(exc)}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Supabase alert count failed: {exc}",
+        ) from exc
+
+
+# Receive one YOLO detection, create its camera frame record, and store the visual observation.
+@app.post("/api/v1/visual-observations", status_code=201)
+def create_visual_observation(payload: VisualObservationPayload):
+    try:
+        # Create a frame record first because visual_observations requires frame_id.
+        frame_response = (
+            supabase
+            .table("camera_frames")
+            .insert({
+                "sensor_id": str(payload.sensor_id),
+                "captured_at": payload.observed_at.isoformat(),
+                "width": payload.frame_width,
+                "height": payload.frame_height,
+                "metadata": {
+                    "source": "YOLO12",
+                    "model_version": payload.model_version,
+                    **payload.metadata,
+                },
+            })
+            .execute()
+        )
+
+        frame_rows = frame_response.data or []
+        if not frame_rows:
+            raise HTTPException(status_code=502, detail="Camera frame was not created")
+
+        frame_id = frame_rows[0]["frame_id"]
+
+        # Store the normalized bounding box and detection values.
+        visual_response = (
+            supabase
+            .table("visual_observations")
+            .insert({
+                "sensor_id": str(payload.sensor_id),
+                "frame_id": frame_id,
+                "observed_at": payload.observed_at.isoformat(),
+                "class_name": payload.class_name,
+                "class_probability": payload.class_probability,
+                "visual_confidence": payload.visual_confidence,
+                "bbox_x": payload.bbox_x,
+                "bbox_y": payload.bbox_y,
+                "bbox_width": payload.bbox_width,
+                "bbox_height": payload.bbox_height,
+                "center_x": payload.center_x,
+                "center_y": payload.center_y,
+                "model_version": payload.model_version,
+                "width": payload.frame_width,
+                "height": payload.frame_height,
+                "metadata": {"track_id": payload.track_id, **payload.metadata},
+            })
+            .execute()
+        )
+
+        visual_rows = visual_response.data or []
+        if not visual_rows:
+            raise HTTPException(status_code=502, detail="Visual observation was not created")
+
+        return {"frame": frame_rows[0], "visual_observation": visual_rows[0]}
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Visual observation insert failed: {exc}") from exc
+
+# Return the most recent visual observation for the dashboard.
+def get_latest_visual_observation() -> dict[str, Any] | None:
+    rows = execute(
+        lambda: supabase.table("visual_observations")
+        .select("*")
+        .order("observed_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    return rows[0] if rows else None
+
+@app.get("/api/v1/dashboard/summary")
+def dashboard_summary():
+    return {
+        "enabled_sensors": count_enabled_sensors(),
+        "total_sensors": count_rows("sensors", "sensor_id"),
+        "active_tracks": count_active_tracks(),
+        "active_alerts": count_active_alerts(),
+        "total_acoustic_observations": count_rows("acoustic_observations", "acoustic_id"),
+        "total_visual_observations": count_rows("visual_observations", "visual_id"),
+        "total_fusion_observations": count_rows("fusion_observations", "fusion_id"),
+        "latest_visual_observation": get_latest_visual_observation(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+# Return unresolved alerts, newest first.
+# This specific route must appear before the generic /api/v1/{resource}/{item_id} route.
+@app.get("/api/v1/alerts/active")
+def active_alerts(limit: int = Query(100, ge=1, le=1000)):
+    try:
+        # Read alert records from the Supabase alerts table.
+        # The endpoint returns [] when the table has no active alerts.
+        response = (
+            supabase
+            .table("alerts")
+            .select("*")
+            .execute()
+        )
+
+        alerts = response.data or []
+
+        # Keep alerts that are currently active or unresolved.
+        active_statuses = {
+            "active",
+            "open",
+            "new",
+            "triggered",
+            "unresolved",
+        }
+
+        active_alerts = [
+            alert
+            for alert in alerts
+            if str(alert.get("status", "")).strip().lower()
+            in active_statuses
+        ]
+
+        # Sort newest alerts first using the existing created_at column.
+        active_alerts.sort(
+            key=lambda alert: alert.get("created_at") or "",
+            reverse=True,
+        )
+
+        return active_alerts[:limit]
+
+    except Exception as exc:
+        # Print the actual Supabase error in the FastAPI terminal.
+        print(f"Active alerts query failed: {repr(exc)}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Active alerts query failed: {exc}",
+        ) from exc
 
 # Combine recent observations, track updates, and alerts into one feed
 @app.get("/api/v1/dashboard/events")
@@ -258,6 +454,12 @@ def system_sensors():
     )
 
 # Generic CRUD routes are declared last so they cannot capture the specific dashboard, system, alert, or track routes above
+
+# Dedicated track endpoint must precede generic resource routes.
+@app.post("/api/v1/track-observations", status_code=201)
+def associate_observation(body: TrackObservationBody):
+    return insert_row("track_observations", body.model_dump(exclude_none=True))
+
 @app.get("/api/v1/{resource}")
 def list_resource(
     resource: str,
@@ -282,9 +484,6 @@ def delete_resource(resource: str, item_id: str):
     delete_row(resource, item_id)
 
 
-@app.post("/api/v1/track-observations", status_code=201)
-def associate_observation(body: TrackObservationBody):
-    return insert_row("track_observations", body.model_dump(exclude_none=True))
 
 # Return fused observations associated with one track
 @app.get("/api/v1/tracks/{track_id}/observations")
@@ -309,21 +508,9 @@ def get_track_states(track_id: UUID, limit: int = Query(100, ge=1, le=1000)):
         .execute()
     )
 
-# Return unresolved alerts, newest first
-@app.get("/api/v1/alerts/active")
-def active_alerts(limit: int = Query(100, ge=1, le=1000)):
-    return execute(
-        lambda: supabase.table("alerts")
-        .select("*")
-        .eq("status", "active")
-        .order("created_at", desc=True)
-        .limit(limit)
-        .execute()
-    )
-
 # Return fusion layer score, operation state, and action
 @app.post("/api/v1/fusion/evaluate")
-def evaluate_fusion(payload:SensorPayload):
+def evaluate_fusion(payload: SensorPayload):
     score_acoustic = payload.acoustic_score
     angle_acoustic = payload.acoustic_angle
     score_visual = payload.visual_score
@@ -337,7 +524,7 @@ def evaluate_fusion(payload:SensorPayload):
         weight_visual = 0.0
         difference = None
     else:
-        angle_difference = abs(angle_acoustic = angle_visual)
+        angle_difference = abs(angle_acoustic - angle_visual)
         difference = min(angle_difference, 360 - angle_difference)
 
         if difference <= error_threshold:
@@ -371,10 +558,10 @@ def evaluate_fusion(payload:SensorPayload):
         except Exception:
             pass
 
-    return{
+    return {
         "fused_score": round(confidence, 3),
         "weights": {"acoustic": weight_acoustic, "visual": weight_visual},
         "state": state,
         "action": action,
-        "differece": difference
+        "difference": difference
     }
