@@ -6,7 +6,7 @@ import wave
 from collections import Counter
 from pathlib import Path
 
-from preprocessing import (
+from training.acoustic.preprocessing import (
     load_manifest,
     PROJECT_ROOT,
     SAMPLE_RATE,

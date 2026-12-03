@@ -13,12 +13,12 @@ import torch
 from torch import nn
 from torch.utils.data import ConcatDataset, DataLoader, Dataset, WeightedRandomSampler
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'acoustic'))
-from preprocessing import load_manifest, create_window_index, DroneAudio
-from dads_dataset import DADSAudio
-from model import DroneDetectionModel
-from training_augmentation import TrainingAugmentation
+from training.acoustic.preprocessing import load_manifest, create_window_index, DroneAudio
+from training.acoustic.dads_dataset import DADSAudio
+from acoustic.model import DroneDetectionModel
+from training.acoustic.training_augmentation import TrainingAugmentation
 
 
 class HardNegativeAudio(Dataset):

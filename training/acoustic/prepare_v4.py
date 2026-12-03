@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.request import urlretrieve
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / 'data' / 'raw'
 CACHE = ROOT / 'data' / 'cache' / 'hard_negatives_16k'
 OUT = ROOT / 'data' / 'v4_hard_negatives.csv'

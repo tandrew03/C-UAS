@@ -4,12 +4,12 @@ from collections import Counter
 import torch
 from torch.utils.data import ConcatDataset, WeightedRandomSampler
 
-from preprocessing import (
+from training.acoustic.preprocessing import (
     load_manifest,
     create_window_index,
     DroneAudio,
 )
-from dads_dataset import DADSAudio
+from training.acoustic.dads_dataset import DADSAudio
 
 
 def build_combined_training(seed=42, samples_per_epoch=20000):

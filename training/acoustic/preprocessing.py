@@ -16,7 +16,7 @@ SAMPLE_RATE = 16000
 N_SAMPLES = 8000
 SPLITS = ("train", "val", "test")
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = PROJECT_ROOT / "data"
 MANIFEST_PATH = DATA_ROOT / "acoustic_unified_manifest_v3.csv"
 REQUIRED_COLUMNS = {
