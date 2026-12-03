@@ -7,7 +7,7 @@ import os
 from ultralytics import YOLO
 import torch
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 ORIGINAL = ROOT / "data/thermal/yolo"
 NEGATIVES = ROOT / "data/thermal/hard_negatives_staging"
 MERGED = ROOT / "data/thermal/yolo_expanded"
