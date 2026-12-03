@@ -64,3 +64,6 @@ Thumbs.db
 *.tar
 *.tar.gz
 *.rar
+
+# Generated runtime and evaluation logs
+logs/

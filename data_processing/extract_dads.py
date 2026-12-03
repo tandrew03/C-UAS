@@ -1,3 +1,4 @@
+import os
 
 import csv
 import random
@@ -14,11 +15,30 @@ DATA = PROJECT_ROOT / "data"
 OUTPUT_DIR = DATA / "cache" / "dads_16k"
 MANIFEST = DATA / "dads_subset_manifest.csv"
 
+HF_CACHE = Path(
+    os.environ.get(
+        "HF_HUB_CACHE",
+        str(
+            Path(
+                os.environ.get(
+                    "HF_HOME",
+                    str(Path.home() / ".cache" / "huggingface")
+                )
+            ) / "hub"
+        )
+    )
+).expanduser()
+
 DADS_ROOT = Path(
-    "/mnt/c/Users/andre/.cache/huggingface/hub/"
-    "datasets--geronimobasso--drone-audio-detection-samples/"
-    "snapshots"
-)
+    os.environ.get(
+        "DADS_ROOT",
+        str(
+            HF_CACHE
+            / "datasets--geronimobasso--drone-audio-detection-samples"
+            / "snapshots"
+        )
+    )
+).expanduser()
 
 SEED = 42
 PER_CLASS = 4000

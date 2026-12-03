@@ -1,3 +1,4 @@
+import os
 
 import csv
 from pathlib import Path
@@ -7,11 +8,30 @@ import pyarrow.parquet as pq
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+HF_CACHE = Path(
+    os.environ.get(
+        "HF_HUB_CACHE",
+        str(
+            Path(
+                os.environ.get(
+                    "HF_HOME",
+                    str(Path.home() / ".cache" / "huggingface")
+                )
+            ) / "hub"
+        )
+    )
+).expanduser()
+
 DADS_ROOT = Path(
-    "/mnt/c/Users/andre/.cache/huggingface/hub/"
-    "datasets--geronimobasso--drone-audio-detection-samples/"
-    "snapshots"
-)
+    os.environ.get(
+        "DADS_ROOT",
+        str(
+            HF_CACHE
+            / "datasets--geronimobasso--drone-audio-detection-samples"
+            / "snapshots"
+        )
+    )
+).expanduser()
 
 OUTPUT = PROJECT_ROOT / "data" / "dads_parquet_index.csv"
 

@@ -1,0 +1,11 @@
+﻿# C-UAS shared runtime dependencies
+# Python 3.13 environment used during development.
+# Install a compatible PyTorch build for your CPU/CUDA platform.
+
+torch>=2.5
+numpy>=2.0
+scipy>=1.14
+soundfile>=0.12
+opencv-python>=4.10
+Pillow>=11.0
+requests>=2.32
