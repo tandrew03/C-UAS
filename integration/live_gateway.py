@@ -19,6 +19,7 @@ from fusion.timestamped_fusion import TimedObservation, fuse_at
 app = FastAPI(title="C-UAS Local Live Gateway", version="0.1")
 _lock = threading.RLock()
 _latest: dict[str, TimedObservation | None] = {"acoustic": None, "thermal": None}
+_latest_visual: dict | None = None
 _latest_thermal_metadata: dict | None = None
 _latest_frame: bytes | None = None
 _latest_frame_at: float | None = None
@@ -50,6 +51,7 @@ def _snapshot() -> dict:
         t = _latest["thermal"]
         frame_time = _latest_frame_at
         thermal_metadata = _latest_thermal_metadata
+        visual = _latest_visual
     decision = fuse_at(now, a, t, max_age_sec=_MAX_AGE)
     # The existing policy can identify an *eligible* search cue, but neither
     # cross-sensor identity nor physical gimbal authorization is established.
@@ -65,7 +67,11 @@ def _snapshot() -> dict:
         "ptz_command_authorized": False,
         "acoustic": {"healthy": _fresh(a, now), "detected": bool(_fresh(a, now) and a.detected) if a else False},
         "thermal": {"healthy": _fresh(t, now), "detected": bool(_fresh(t, now) and t.detected) if t else False},
-        "latest_visual_observation": None,
+        "latest_visual_observation": (
+            visual if visual is not None
+            and 0 <= now - visual["timestamp_sec"] <= 3.0
+            else None
+        ),
         "thermal_motion": (
             thermal_metadata
             if _fresh(t, now) else None
@@ -188,3 +194,49 @@ def sensors():
 @app.get("/api/v1/alerts/active")
 def active_alerts():
     return []
+
+
+class VisualPayload(BaseModel):
+    timestamp_sec: float = Field(ge=0, allow_inf_nan=False)
+    frame_index: int = Field(ge=0)
+    class_name: str = Field(min_length=1)
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
+    track_id: int | None = Field(default=None, ge=0)
+    bbox_x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    bbox_y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    bbox_width: float = Field(gt=0, le=1, allow_inf_nan=False)
+    bbox_height: float = Field(gt=0, le=1, allow_inf_nan=False)
+    center_x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    center_y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    frame_width: int = Field(gt=0)
+    frame_height: int = Field(gt=0)
+    coordinate_frame: Literal["basler_rgb_pixel_normalized"]
+
+
+@app.post("/api/v1/visual-observations")
+def post_visual_observation(payload: VisualPayload):
+    global _latest_visual
+
+    now = time.time()
+    if abs(payload.timestamp_sec - now) > 5.0:
+        raise HTTPException(422, "Visual timestamp outside sync window")
+
+    if (
+        payload.bbox_x + payload.bbox_width > 1.000001
+        or payload.bbox_y + payload.bbox_height > 1.000001
+    ):
+        raise HTTPException(422, "Bounding box outside image")
+
+    expected_x = payload.bbox_x + payload.bbox_width / 2
+    expected_y = payload.bbox_y + payload.bbox_height / 2
+
+    if (
+        abs(payload.center_x - expected_x) > 1e-5
+        or abs(payload.center_y - expected_y) > 1e-5
+    ):
+        raise HTTPException(422, "Bounding box center mismatch")
+
+    with _lock:
+        _latest_visual = payload.model_dump()
+
+    return {"accepted": True, "track_id": payload.track_id}

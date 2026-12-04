@@ -1,4 +1,4 @@
-﻿"""Shared fixtures for isolated gateway integration tests."""
+"""Shared fixtures for isolated gateway integration tests."""
 
 import pytest
 
@@ -14,6 +14,7 @@ def reset_gateway_state():
             gateway._latest["acoustic"] = None
             gateway._latest["thermal"] = None
             gateway._latest_thermal_metadata = None
+            gateway._latest_visual = None
             gateway._latest_frame = None
             gateway._latest_frame_at = None
 
