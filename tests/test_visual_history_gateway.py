@@ -1,4 +1,4 @@
-﻿"""Gateway integration for multiple RGB track histories."""
+"""Gateway integration for multiple RGB track histories."""
 
 import time
 
@@ -31,7 +31,7 @@ def submit(client, track_id, timestamp, center_x):
 
 def test_multiple_rgb_tracks():
     client = TestClient(app)
-    now = time.time()
+    now = time.time() - 0.1
 
     assert submit(client, 7, now, 0.40).status_code == 200
     assert submit(client, 7, now + 0.01, 0.45).status_code == 200

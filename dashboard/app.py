@@ -154,7 +154,7 @@ class CameraTrackingApp(tk.Tk):
         # Acoustic sensor information.
         acoustic_panel = self._panel(telemetry, 6)
         acoustic_panel.grid(row=0, column=0, sticky="ew", pady=(0, 5))
-        ttk.Label(acoustic_panel, text="Acoustic Branch", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ttk.Label(acoustic_panel, text="Acoustic Branch (RECORDED)", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.acoustic_vars = {
             "bearing": tk.StringVar(value="WAITING"),
@@ -171,12 +171,47 @@ class CameraTrackingApp(tk.Tk):
             ttk.Label(acoustic_panel, textvariable=self.acoustic_vars[key], style="PanelLabel.TLabel").grid(row=row, column=1, sticky="e", pady=1)
         acoustic_panel.columnconfigure(1, weight=1)
 
+
+        self.thermal_vars = {
+            "motion": tk.StringVar(value="WAITING"),
+            "track": tk.StringVar(value="WAITING"),
+            "position": tk.StringVar(value="WAITING"),
+        }
+
+        thermal_panel = self._panel(telemetry, 6)
+        thermal_panel.grid(row=1, column=0, sticky="ew", pady=(0, 5))
+
+        ttk.Label(
+            thermal_panel,
+            text="Thermal Branch (RECORDED)",
+            style="Heading.TLabel",
+        ).grid(row=0, column=0, columnspan=2, sticky="w")
+
+        for row, (label, key) in enumerate((
+            ("Motion Candidate", "motion"),
+            ("Track ID", "track"),
+            ("Pixel Position", "position"),
+        ), start=1):
+            ttk.Label(
+                thermal_panel,
+                text=label,
+                style="PanelLabel.TLabel",
+            ).grid(row=row, column=0, sticky="w", pady=1)
+
+            ttk.Label(
+                thermal_panel,
+                textvariable=self.thermal_vars[key],
+                style="PanelLabel.TLabel",
+            ).grid(row=row, column=1, sticky="e", pady=1)
+
+        thermal_panel.columnconfigure(1, weight=1)
+
         # Keep Visual Branch coordinates linked to the bounding-box position
         self.bounding_box_position = tk.StringVar(value=self._box_position_text())
 
         # Visual tracking panel
         visual_panel = self._panel(telemetry, 6)
-        visual_panel.grid(row=1, column=0, sticky="ew", pady=(0, 5))
+        visual_panel.grid(row=2, column=0, sticky="ew", pady=(0, 5))
         ttk.Label(visual_panel, text="Visual Branch", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         ttk.Label(visual_panel, text="Bounding Box (x,y)", style="PanelLabel.TLabel").grid(row=1, column=0, sticky="w", pady=1)
         ttk.Label(visual_panel, textvariable=self.bounding_box_position, style="PanelLabel.TLabel").grid(row=1, column=1, sticky="e", pady=1)
@@ -192,7 +227,7 @@ class CameraTrackingApp(tk.Tk):
         self.predicted_position = tk.StringVar(value="WAITING")
         self.velocity = tk.StringVar(value="WAITING")
         predictive_panel = self._panel(telemetry, 6)
-        predictive_panel.grid(row=2, column=0, sticky="ew", pady=(0, 5))
+        predictive_panel.grid(row=3, column=0, sticky="ew", pady=(0, 5))
         ttk.Label(predictive_panel, text="Predictive Tracking", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         ttk.Label(predictive_panel, text="Predicted Position", style="PanelLabel.TLabel").grid(row=1, column=0, sticky="w", pady=1)
         ttk.Label(predictive_panel, textvariable=self.predicted_position, style="PanelLabel.TLabel").grid(row=1, column=1, sticky="e", pady=1)
@@ -204,7 +239,7 @@ class CameraTrackingApp(tk.Tk):
         self.fusion_score = tk.StringVar(value="WAITING")
         self.fusion_state = tk.StringVar(value="WAITING")
         fusion_panel = self._panel(telemetry, 6)
-        fusion_panel.grid(row=3, column=0, sticky="ew", pady=(0, 5))
+        fusion_panel.grid(row=4, column=0, sticky="ew", pady=(0, 5))
         ttk.Label(fusion_panel, text="Sensor Fusion Layer", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
         ttk.Label(fusion_panel, text="Fused Confidence", style="PanelLabel.TLabel").grid(row=1, column=0, sticky="w", pady=1)
         ttk.Label(fusion_panel, textvariable=self.fusion_score, style="PanelLabel.TLabel").grid(row=1, column=1, sticky="e", pady=1)
@@ -217,7 +252,7 @@ class CameraTrackingApp(tk.Tk):
 
         # Operator control panel
         controls = self._panel(telemetry, 6)
-        controls.grid(row=5, column=0, sticky="ew")
+        controls.grid(row=6, column=0, sticky="ew")
         controls.columnconfigure(0, weight=1)
         controls.columnconfigure(1, weight=1)
         ttk.Label(controls, text="Operator Controls", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 5))
@@ -257,11 +292,11 @@ class CameraTrackingApp(tk.Tk):
     # Display current reported health of available sensors and devices.
     def _build_health_panel(self, parent):
         health_panel = self._panel(parent, 6)
-        health_panel.grid(row=4, column=0, sticky="ew", pady=(0, 5))
+        health_panel.grid(row=5, column=0, sticky="ew", pady=(0, 5))
         health_panel.columnconfigure(1, weight=1)
         ttk.Label(health_panel, text="Sensor and Device Health", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Label(health_panel, textvariable=self.health_updated, style="PanelLabel.TLabel").grid(row=0, column=2, sticky="e")
-        health_items = [("Camera", "camera"), ("Visual Tracker", "visual"), ("Acoustic Sensor", "acoustic"), ("Fusion Layer", "fusion")]
+        health_items = [("Camera", "camera"), ("Visual Tracker", "visual"), ("Acoustic Sensor", "acoustic"), ("Thermal Sensor", "thermal"), ("Fusion Layer", "fusion")]
         for row, (label, key) in enumerate(health_items, start=1):
             ttk.Label(health_panel, text=label, style="PanelLabel.TLabel").grid(row=row, column=0, sticky="w", pady=2)
             self.health_vars[key] = tk.StringVar(value="CHECKING")
@@ -284,6 +319,7 @@ class CameraTrackingApp(tk.Tk):
             self._set_health_status("camera", "OFFLINE")
             self._set_health_status("visual", "OFFLINE")
             self._set_health_status("acoustic", "OFFLINE")
+            self._set_health_status("thermal", "OFFLINE")
             self._set_health_status("fusion", "OFFLINE")
         self.health_updated.set(f"Last checked: {datetime.now().strftime('%H:%M:%S')}")
         self.after(1000, self._refresh_health_status)
@@ -353,6 +389,7 @@ class CameraTrackingApp(tk.Tk):
         self.latest_backend_data = result
         if not self.backend_online:
             self._set_health_status("acoustic", "OFFLINE")
+            self._set_health_status("thermal", "OFFLINE")
             self._set_health_status("fusion", "OFFLINE")
             self.system_status.set("BACKEND OFFLINE")
             self.system_status_label.configure(bg=COLORS["alert"])
@@ -439,9 +476,10 @@ class CameraTrackingApp(tk.Tk):
                 sensor_status = sensor.get("status", sensor.get("health", sensor.get("state", "HEALTHY" if sensor.get("enabled", True) else "OFFLINE")))
                 if "camera" in sensor_name:
                     self._set_health_status("camera", sensor_status)
-                    self._set_health_status("visual", sensor_status)
                 elif "visual" in sensor_name:
                     self._set_health_status("visual", sensor_status)
+                elif "thermal" in sensor_name:
+                    self._set_health_status("thermal", sensor_status)
                 elif "acoustic" in sensor_name:
                     self._set_health_status("acoustic", sensor_status)
                 elif "fusion" in sensor_name:
@@ -459,7 +497,7 @@ class CameraTrackingApp(tk.Tk):
         data = data.get("devices", data)
         if not isinstance(data, dict):
             return
-        key_aliases = {"camera": ("camera", "camera_sensor", "camera_device"), "visual": ("visual", "visual_tracker", "visual_detector"), "acoustic": ("acoustic", "acoustic_sensor", "acoustic_device"), "fusion": ("fusion", "fusion_layer", "sensor_fusion")}
+        key_aliases = {"camera": ("camera", "camera_sensor", "camera_device"), "visual": ("visual", "visual_tracker", "visual_detector"), "acoustic": ("acoustic", "acoustic_sensor", "acoustic_device"), "thermal": ("thermal", "thermal_sensor", "thermal_device"), "fusion": ("fusion", "fusion_layer", "sensor_fusion")}
         for key, aliases in key_aliases.items():
             value = next((data[name] for name in aliases if name in data), None)
             status = self._extract_status(value)
@@ -502,21 +540,30 @@ class CameraTrackingApp(tk.Tk):
         # using the database column names from acoustic_observations.
         acoustic = data.get("acoustic", data.get("acoustic_observation", data.get("latest_acoustic_observation", data)))
         if isinstance(acoustic, dict):
-            bearing = acoustic.get("bearing", acoustic.get("bearing_deg", acoustic.get("azimuth", "--")))
+            bearing = acoustic.get("azimuth_deg")
+            if bearing is None:
+                bearing = acoustic.get("bearing", acoustic.get("bearing_deg", acoustic.get("azimuth")))
             probability = acoustic.get("drone_probability", acoustic.get("probability", "--"))
             snr = acoustic.get("snr", acoustic.get("snr_db", acoustic.get("signal_to_noise_ratio", "--")))
 
             # Update the Acoustic Branch values when live backend data exists.
-            if bearing != "--" and bearing is not None:
+            if bearing is not None and bearing != "--":
                 try:
-                    self.acoustic_vars["bearing"].set(f"{float(bearing):.1f}°")
+                    bearing_label = f"{float(bearing):.1f}\N{DEGREE SIGN}"
+                    if acoustic.get("coordinate_frame") == "uma16_array_local":
+                        bearing_label += " (array)"
+                    self.acoustic_vars["bearing"].set(bearing_label)
                 except (TypeError, ValueError):
                     self.acoustic_vars["bearing"].set(str(bearing))
+            else:
+                self.acoustic_vars["bearing"].set("WAITING")
             if probability != "--" and probability is not None:
                 try:
                     self.acoustic_vars["probability"].set(f"{float(probability):.2f}")
                 except (TypeError, ValueError):
                     self.acoustic_vars["probability"].set(str(probability))
+            else:
+                self.acoustic_vars["probability"].set("WAITING")
             if snr != "--" and snr is not None:
                 try:
                     self.acoustic_vars["snr"].set(f"{float(snr):.1f} dB")
@@ -527,7 +574,7 @@ class CameraTrackingApp(tk.Tk):
             has_observation = any(
                 acoustic.get(key) is not None
                 for key in (
-                    "bearing", "bearing_deg", "azimuth",
+                    "bearing", "bearing_deg", "azimuth", "azimuth_deg",
                     "drone_probability", "probability",
                     "snr", "snr_db", "signal_to_noise_ratio",
                 )
@@ -543,6 +590,35 @@ class CameraTrackingApp(tk.Tk):
             if has_observation and not self.acoustic_data_logged:
                 self._write_log("Acoustic observation received from backend")
                 self.acoustic_data_logged = True
+
+
+        # Recorded thermal motion is not verified drone identification.
+        thermal = data.get("thermal") or {}
+        motion = data.get("thermal_motion")
+
+        self.thermal_vars["motion"].set(
+            "YES" if thermal.get("detected") else
+            "NO" if thermal.get("healthy") else "WAITING"
+        )
+
+        if isinstance(motion, dict) and thermal.get("healthy"):
+            track_id = motion.get("track_id")
+            x = motion.get("center_x_px")
+            y = motion.get("center_y_px")
+
+            self.thermal_vars["track"].set(
+                str(track_id) if track_id is not None else "WAITING"
+            )
+
+            if x is not None and y is not None:
+                self.thermal_vars["position"].set(
+                    f"({float(x):.1f}, {float(y):.1f}) px"
+                )
+            else:
+                self.thermal_vars["position"].set("WAITING")
+        else:
+            self.thermal_vars["track"].set("WAITING")
+            self.thermal_vars["position"].set("WAITING")
 
         # Read the latest YOLO visual observation from the backend.
         visual = data.get(

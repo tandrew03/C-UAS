@@ -43,9 +43,13 @@ class ObservationPayload(BaseModel):
     azimuth_deg: float | None = Field(default=None, ge=-180, le=180)
     elevation_deg: float | None = Field(default=None, ge=-90, le=90)
     coordinate_frame: str = Field(min_length=1)
+    probability: float | None = Field(default=None, ge=0, le=1, allow_inf_nan=False)
     track_id: int | None = Field(default=None, ge=1)
     center_x_px: float | None = Field(default=None, ge=0, lt=160)
     center_y_px: float | None = Field(default=None, ge=0, lt=120)
+
+
+_latest_acoustic_probability = None
 
 
 def _fresh(obs: TimedObservation | None, now: float) -> bool:
@@ -56,6 +60,7 @@ def _snapshot() -> dict:
     now = time.time()
     with _lock:
         a = _latest["acoustic"]
+        acoustic_probability = _latest_acoustic_probability
         t = _latest["thermal"]
         frame_time = _latest_frame_at
         thermal_metadata = _latest_thermal_metadata
@@ -74,7 +79,26 @@ def _snapshot() -> dict:
         "search_elevation_deg": decision.elevation_deg,
         "same_target_verified": False,
         "ptz_command_authorized": False,
-        "acoustic": {"healthy": _fresh(a, now), "detected": bool(_fresh(a, now) and a.detected) if a else False},
+        "acoustic": {
+            "probability": (
+                acoustic_probability if _fresh(a, now) else None
+            ),
+            "healthy": _fresh(a, now),
+            "detected": bool(
+                _fresh(a, now) and a.detected
+            ) if a else False,
+            "confirmed": bool(
+                _fresh(a, now) and a.confirmed
+            ) if a else False,
+            "azimuth_deg": (
+                a.azimuth_deg
+                if _fresh(a, now) else None
+            ),
+            "coordinate_frame": (
+                a.coordinate_frame
+                if _fresh(a, now) else None
+            ),
+        },
         "thermal": {"healthy": _fresh(t, now), "detected": bool(_fresh(t, now) and t.detected) if t else False},
         "visual_trajectory_predictions": {
             str(track_id): prediction
@@ -149,11 +173,14 @@ def post_observation(modality: Literal["acoustic", "thermal"], payload: Observat
             raise HTTPException(422, "Complete track metadata required")
 
     observation = TimedObservation(**payload.model_dump(
-        exclude={"track_id", "center_x_px", "center_y_px"}
+        exclude={"track_id", "center_x_px", "center_y_px", "probability"}
     ))
     global _latest_thermal_metadata
+    global _latest_acoustic_probability
     with _lock:
         _latest[modality] = observation
+        if modality == "acoustic":
+            _latest_acoustic_probability = payload.probability
         if modality == "thermal":
             _latest_thermal_metadata = (
                 {
@@ -225,7 +252,7 @@ def system_status():
     state = _snapshot()
     return {"status": "LIVE_LOCAL", "source": "local_live_gateway", "summary": state,
             "camera": "LIVE" if state["rgb_frame_recent"] else "OFFLINE",
-            "visual": "LIVE" if state["rgb_frame_recent"] else "OFFLINE",
+            "visual": "LIVE" if state["latest_visual_observation"] is not None else "OFFLINE",
             "acoustic": "LIVE" if state["acoustic"]["healthy"] else "OFFLINE",
             "fusion": "LIVE" if state["acoustic"]["healthy"] or state["thermal"]["healthy"] else "OFFLINE"}
 
@@ -234,7 +261,7 @@ def system_status():
 def sensors():
     state = _snapshot()
     return [{"name": "camera", "status": "LIVE" if state["rgb_frame_recent"] else "OFFLINE"},
-            {"name": "visual", "status": "LIVE" if state["rgb_frame_recent"] else "OFFLINE"},
+            {"name": "visual", "status": "LIVE" if state["latest_visual_observation"] is not None else "OFFLINE"},
             {"name": "acoustic", "status": "LIVE" if state["acoustic"]["healthy"] else "OFFLINE"},
             {"name": "thermal", "status": "LIVE" if state["thermal"]["healthy"] else "OFFLINE"},
             {"name": "fusion", "status": state["operational_state"]}]
