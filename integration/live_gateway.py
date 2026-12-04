@@ -19,6 +19,7 @@ from fusion.timestamped_fusion import TimedObservation, fuse_at
 app = FastAPI(title="C-UAS Local Live Gateway", version="0.1")
 _lock = threading.RLock()
 _latest: dict[str, TimedObservation | None] = {"acoustic": None, "thermal": None}
+_latest_thermal_metadata: dict | None = None
 _latest_frame: bytes | None = None
 _latest_frame_at: float | None = None
 _frame_source = "basler_rgb"
@@ -33,6 +34,9 @@ class ObservationPayload(BaseModel):
     azimuth_deg: float | None = Field(default=None, ge=-180, le=180)
     elevation_deg: float | None = Field(default=None, ge=-90, le=90)
     coordinate_frame: str = Field(min_length=1)
+    track_id: int | None = Field(default=None, ge=1)
+    center_x_px: float | None = Field(default=None, ge=0, lt=160)
+    center_y_px: float | None = Field(default=None, ge=0, lt=120)
 
 
 def _fresh(obs: TimedObservation | None, now: float) -> bool:
@@ -45,6 +49,7 @@ def _snapshot() -> dict:
         a = _latest["acoustic"]
         t = _latest["thermal"]
         frame_time = _latest_frame_at
+        thermal_metadata = _latest_thermal_metadata
     decision = fuse_at(now, a, t, max_age_sec=_MAX_AGE)
     # The existing policy can identify an *eligible* search cue, but neither
     # cross-sensor identity nor physical gimbal authorization is established.
@@ -61,6 +66,10 @@ def _snapshot() -> dict:
         "acoustic": {"healthy": _fresh(a, now), "detected": bool(_fresh(a, now) and a.detected) if a else False},
         "thermal": {"healthy": _fresh(t, now), "detected": bool(_fresh(t, now) and t.detected) if t else False},
         "latest_visual_observation": None,
+        "thermal_motion": (
+            thermal_metadata
+            if _fresh(t, now) else None
+        ),
         "rgb_frame_recent": frame_time is not None and 0 <= now - frame_time <= 3.0,
     }
 
@@ -76,9 +85,53 @@ def post_observation(modality: Literal["acoustic", "thermal"], payload: Observat
     # Fail closed on timestamps from a different time origin or badly unsynced clock.
     if abs(payload.timestamp_sec - now) > 5.0:
         raise HTTPException(422, "Sensor timestamp must be synchronized epoch seconds (within 5 s)")
-    observation = TimedObservation(**payload.model_dump())
+    if modality != "thermal" and any(
+        value is not None for value in (
+            payload.track_id,
+            payload.center_x_px,
+            payload.center_y_px,
+        )
+    ):
+        raise HTTPException(422, "Pixel metadata is thermal-only")
+
+    if modality == "thermal" and (
+        payload.track_id is not None
+        or payload.center_x_px is not None
+        or payload.center_y_px is not None
+    ):
+        if (
+            payload.coordinate_frame != "thermal_pixel"
+            or payload.confirmed
+            or payload.azimuth_deg is not None
+            or payload.elevation_deg is not None
+        ):
+            raise HTTPException(
+                422, "Thermal motion metadata cannot assert directional confirmation"
+            )
+        if (
+            payload.track_id is None
+            or payload.center_x_px is None
+            or payload.center_y_px is None
+        ):
+            raise HTTPException(422, "Complete track metadata required")
+
+    observation = TimedObservation(**payload.model_dump(
+        exclude={"track_id", "center_x_px", "center_y_px"}
+    ))
+    global _latest_thermal_metadata
     with _lock:
         _latest[modality] = observation
+        if modality == "thermal":
+            _latest_thermal_metadata = (
+                {
+                    "track_id": payload.track_id,
+                    "center_x_px": payload.center_x_px,
+                    "center_y_px": payload.center_y_px,
+                    "coordinate_frame": payload.coordinate_frame,
+                    "verified_drone": False,
+                }
+                if payload.track_id is not None else None
+            )
     return {"accepted": True, "modality": modality, "timestamp_sec": payload.timestamp_sec}
 
 
