@@ -1,9 +1,10 @@
-﻿"""Continuous synthetic RGB demonstration.
+"""Continuous synthetic RGB demonstration.
 
 For dashboard verification only. No trained detector,
 real camera, trajectory predictor, or hardware commands.
 """
 
+import argparse
 import time
 
 import cv2
@@ -15,9 +16,16 @@ from visual.basler_rgb_live import GatewayHTTPClient
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--gateway",
+        default="http://127.0.0.1:8000",
+    )
+    args = parser.parse_args()
+
     session = requests.Session()
     client = GatewayHTTPClient(
-        session, "http://127.0.0.1:8000"
+        session, args.gateway
     )
 
     frame_index = 0
