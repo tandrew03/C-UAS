@@ -147,9 +147,97 @@ class CameraTrackingApp(tk.Tk):
         self.camera_canvas.bind("<Configure>", self._draw_camera)
         # The bounding box is backend-controlled; mouse movement no longer changes it.
 
-        telemetry = tk.Frame(workspace, bg=COLORS["background"])
-        telemetry.grid(row=0, column=1, sticky="nsew")
+        # Keep the camera fixed while scrolling the telemetry column.
+        telemetry_container = tk.Frame(
+            workspace, bg=COLORS["background"]
+        )
+        telemetry_container.grid(
+            row=0, column=1, sticky="nsew"
+        )
+        telemetry_container.rowconfigure(0, weight=1)
+        telemetry_container.columnconfigure(0, weight=1)
+
+        telemetry_canvas = tk.Canvas(
+            telemetry_container,
+            bg=COLORS["background"],
+            highlightthickness=0,
+            borderwidth=0,
+            width=460,
+            height=500,
+        )
+        telemetry_canvas.grid(
+            row=0, column=0, sticky="nsew"
+        )
+
+        telemetry_scrollbar = ttk.Scrollbar(
+            telemetry_container,
+            orient="vertical",
+            command=telemetry_canvas.yview,
+        )
+        telemetry_scrollbar.grid(
+            row=0, column=1, sticky="ns"
+        )
+
+        telemetry_canvas.configure(
+            yscrollcommand=telemetry_scrollbar.set
+        )
+
+        telemetry = tk.Frame(
+            telemetry_canvas, bg=COLORS["background"]
+        )
         telemetry.columnconfigure(0, weight=1)
+
+        telemetry_window = telemetry_canvas.create_window(
+            (0, 0),
+            window=telemetry,
+            anchor="nw",
+        )
+
+        def update_telemetry_scrollregion(event=None):
+            telemetry_canvas.configure(
+                scrollregion=telemetry_canvas.bbox("all")
+            )
+
+        def resize_telemetry(event):
+            telemetry_canvas.itemconfigure(
+                telemetry_window,
+                width=event.width,
+            )
+
+        telemetry.bind(
+            "<Configure>",
+            update_telemetry_scrollregion,
+        )
+        telemetry_canvas.bind(
+            "<Configure>",
+            resize_telemetry,
+        )
+
+        # Enable wheel scrolling while the pointer is over
+        # the telemetry column, including its child widgets.
+        def scroll_telemetry(event):
+            if getattr(event, "delta", 0):
+                telemetry_canvas.yview_scroll(
+                    -int(event.delta / 120)
+                    if abs(event.delta) >= 120
+                    else (-1 if event.delta > 0 else 1),
+                    "units",
+                )
+
+        def enable_telemetry_wheel(event):
+            telemetry_canvas.bind_all(
+                "<MouseWheel>", scroll_telemetry
+            )
+
+        def disable_telemetry_wheel(event):
+            telemetry_canvas.unbind_all("<MouseWheel>")
+
+        telemetry_container.bind(
+            "<Enter>", enable_telemetry_wheel
+        )
+        telemetry_container.bind(
+            "<Leave>", disable_telemetry_wheel
+        )
 
         # Acoustic sensor information.
         acoustic_panel = self._panel(telemetry, 6)
