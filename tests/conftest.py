@@ -15,6 +15,8 @@ def reset_gateway_state():
             gateway._latest["thermal"] = None
             gateway._latest_thermal_metadata = None
             gateway._latest_visual = None
+            gateway._visual_history._tracks.clear()
+            gateway._latest_predictions.clear()
             gateway._latest_frame = None
             gateway._latest_frame_at = None
 

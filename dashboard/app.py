@@ -11,6 +11,15 @@ from urllib.request import Request, urlopen
 import cv2
 from PIL import Image, ImageTk
 
+try:
+    from dashboard.rgb_frame_view import (
+        compose_rgb_frame, parse_frame_headers,
+    )
+except ModuleNotFoundError:
+    from rgb_frame_view import (
+        compose_rgb_frame, parse_frame_headers,
+    )
+
 # Install dependencies first:
 # python -m pip install opencv-python pillow
 
@@ -74,6 +83,7 @@ class CameraTrackingApp(tk.Tk):
         self.backend_thread = None
         self.backend_stop = False
         self.latest_backend_data = {}
+        self.frame_metadata = None
 
         # Health state is kept separately from the visual dashboard widgets.
         self.health_vars = {}
@@ -288,7 +298,10 @@ class CameraTrackingApp(tk.Tk):
     def _get_backend_frame(self, endpoint):
         request = Request(endpoint, headers={"Accept": "image/jpeg"}, method="GET")
         with urlopen(request, timeout=3) as response:
-            return response.read()
+            return (
+                response.read(),
+                parse_frame_headers(response.headers),
+            )
 
     # Poll the FastAPI backend for current health, fusion, and detection data.
     def _start_backend_polling(self):
@@ -321,7 +334,9 @@ class CameraTrackingApp(tk.Tk):
                     result["alerts"] = None
                 # Retrieve the latest annotated frame after YOLO draws the green outline.
                 try:
-                    result["frame"] = self._get_backend_frame(FRAME_ENDPOINT)
+                    result["frame"], result["frame_metadata"] = (
+                        self._get_backend_frame(FRAME_ENDPOINT)
+                    )
                 except (HTTPError, URLError, TimeoutError):
                     result["frame"] = None
             except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as error:
@@ -354,6 +369,9 @@ class CameraTrackingApp(tk.Tk):
         self.backend_connection_logged = True
         # Apply the live annotated frame on Tkinter's UI thread.
         frame_bytes = result.get("frame")
+        self.frame_metadata = result.get("frame_metadata")
+        if not frame_bytes:
+            self.current_frame = None
         if frame_bytes:
             try:
                 image = Image.open(io.BytesIO(frame_bytes)).convert("RGB")
@@ -372,6 +390,7 @@ class CameraTrackingApp(tk.Tk):
         self._apply_fusion_payload(result.get("fusion"))
         # Display alerts reported by the backend instead of manually triggered alerts.
         self._apply_alert_payload(result.get("alerts") or result.get("fusion"))
+        self._draw_camera()
 
     def _apply_alert_payload(self, payload):
         # Add only backend-reported detections to the alert list.
@@ -641,7 +660,14 @@ class CameraTrackingApp(tk.Tk):
             return
 
         if self.current_frame is not None:
-            frame_rgb = cv2.cvtColor(self.current_frame, cv2.COLOR_BGR2RGB)
+            frame_for_display = compose_rgb_frame(
+                self.current_frame,
+                self.frame_metadata,
+                (self.latest_backend_data.get("fusion") or {}),
+            )
+            frame_rgb = cv2.cvtColor(
+                frame_for_display, cv2.COLOR_BGR2RGB
+            )
             image = Image.fromarray(frame_rgb)
             # Resize the backend-provided frame to exactly match the camera panel dimensions.
             image = image.resize((width, height), Image.Resampling.LANCZOS)
@@ -658,7 +684,7 @@ class CameraTrackingApp(tk.Tk):
             )
 
         # Draw only a bounding box received from the backend/YOLO detector.
-        if self.visual_detection_available and self.box_x_ratio is not None and self.box_y_ratio is not None:
+        if self.current_frame is None and self.visual_detection_available and self.box_x_ratio is not None and self.box_y_ratio is not None:
             box_w = (self.box_width_ratio or 0.12) * width
             box_h = (self.box_height_ratio or 0.12) * height
             center_x = self.box_x_ratio * width

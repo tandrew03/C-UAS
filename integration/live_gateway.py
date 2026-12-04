@@ -15,14 +15,22 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from fusion.timestamped_fusion import TimedObservation, fuse_at
+from integration.visual_track_history import VisualTrackHistory
+from integration.trajectory_contract import (
+    PredictedPoint, TrajectoryPrediction,
+)
 
 app = FastAPI(title="C-UAS Local Live Gateway", version="0.1")
 _lock = threading.RLock()
 _latest: dict[str, TimedObservation | None] = {"acoustic": None, "thermal": None}
+_visual_history = VisualTrackHistory(max_points=30, stale_after_sec=3.0)
+_latest_predictions: dict[int, dict] = {}
 _latest_visual: dict | None = None
 _latest_thermal_metadata: dict | None = None
 _latest_frame: bytes | None = None
 _latest_frame_at: float | None = None
+_latest_frame_index: int | None = None
+_latest_frame_annotations: str = "unknown"
 _frame_source = "basler_rgb"
 _MAX_AGE = float(os.getenv("CUAS_MAX_OBSERVATION_AGE_SEC", "0.5"))
 
@@ -52,6 +60,7 @@ def _snapshot() -> dict:
         frame_time = _latest_frame_at
         thermal_metadata = _latest_thermal_metadata
         visual = _latest_visual
+        active_visual_tracks = _visual_history.active_tracks(now)
     decision = fuse_at(now, a, t, max_age_sec=_MAX_AGE)
     # The existing policy can identify an *eligible* search cue, but neither
     # cross-sensor identity nor physical gimbal authorization is established.
@@ -67,6 +76,24 @@ def _snapshot() -> dict:
         "ptz_command_authorized": False,
         "acoustic": {"healthy": _fresh(a, now), "detected": bool(_fresh(a, now) and a.detected) if a else False},
         "thermal": {"healthy": _fresh(t, now), "detected": bool(_fresh(t, now) and t.detected) if t else False},
+        "visual_trajectory_predictions": {
+            str(track_id): prediction
+            for track_id, prediction in _latest_predictions.items()
+            if track_id in active_visual_tracks
+            and 0 <= now - prediction["generated_at_sec"] <= 3.0
+        },
+        "visual_track_histories": {
+            str(track_id): [
+                {
+                    "timestamp_sec": point.timestamp_sec,
+                    "center_x": point.center_x,
+                    "center_y": point.center_y,
+                    "confidence": point.confidence,
+                }
+                for point in points
+            ]
+            for track_id, points in active_visual_tracks.items()
+        },
         "latest_visual_observation": (
             visual if visual is not None
             and 0 <= now - visual["timestamp_sec"] <= 3.0
@@ -143,16 +170,30 @@ def post_observation(modality: Literal["acoustic", "thermal"], payload: Observat
 
 @app.post("/api/v1/camera/frame")
 async def post_frame(request: Request):
-    global _latest_frame, _latest_frame_at
+    global _latest_frame, _latest_frame_at, _latest_frame_index
+    global _latest_frame_annotations
     content_type = request.headers.get("content-type", "").split(";")[0].lower().strip()
     if content_type != "image/jpeg":
         raise HTTPException(415, "Send image/jpeg")
+    frame_index_header = request.headers.get('x-frame-index')
+    frame_index = None
+    if frame_index_header is not None:
+        if not frame_index_header.isdecimal():
+            raise HTTPException(422, 'Invalid frame index')
+        frame_index = int(frame_index_header)
+    annotations = request.headers.get(
+        'x-frame-annotations', 'unknown'
+    ).strip().lower()
+    if annotations not in ('raw', 'annotated', 'unknown'):
+        raise HTTPException(422, 'Invalid annotation state')
     data = await request.body()
     if not 4 <= len(data) <= 10_000_000 or not (data.startswith(b"\xff\xd8") and data.endswith(b"\xff\xd9")):
         raise HTTPException(400, "Invalid JPEG")
     with _lock:
         _latest_frame = bytes(data)
         _latest_frame_at = time.time()
+        _latest_frame_index = frame_index
+        _latest_frame_annotations = annotations
     return {"status": "ok", "bytes": len(data)}
 
 
@@ -161,9 +202,17 @@ def get_frame():
     with _lock:
         data = _latest_frame
         timestamp = _latest_frame_at
+        frame_index = _latest_frame_index
+        annotations = _latest_frame_annotations
     if data is None or timestamp is None or time.time() - timestamp > 3.0:
         raise HTTPException(404, "No recent Basler RGB frame")
-    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+    headers = {
+        "Cache-Control": "no-store",
+        "X-Frame-Annotations": annotations,
+    }
+    if frame_index is not None:
+        headers["X-Frame-Index"] = str(frame_index)
+    return Response(data, media_type="image/jpeg", headers=headers)
 
 
 @app.get("/api/v1/dashboard/summary")
@@ -237,6 +286,87 @@ def post_visual_observation(payload: VisualPayload):
         raise HTTPException(422, "Bounding box center mismatch")
 
     with _lock:
+        if payload.track_id is not None:
+            try:
+                _visual_history.update(
+                    payload.track_id,
+                    payload.timestamp_sec,
+                    payload.center_x,
+                    payload.center_y,
+                    payload.confidence,
+                )
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
         _latest_visual = payload.model_dump()
 
     return {"accepted": True, "track_id": payload.track_id}
+
+
+
+class PredictedPointPayload(BaseModel):
+    timestamp_sec: float = Field(ge=0, allow_inf_nan=False)
+    center_x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    center_y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    uncertainty_radius: float | None = Field(
+        default=None, ge=0, allow_inf_nan=False
+    )
+
+
+class TrajectoryPayload(BaseModel):
+    track_id: int = Field(ge=0)
+    generated_at_sec: float = Field(ge=0, allow_inf_nan=False)
+    model_name: str = Field(min_length=1)
+    points: list[PredictedPointPayload] = Field(min_length=1)
+    coordinate_frame: Literal["basler_rgb_pixel_normalized"]
+
+
+@app.post("/api/v1/trajectory-predictions")
+def post_trajectory_prediction(payload: TrajectoryPayload):
+    now = time.time()
+
+    if abs(payload.generated_at_sec - now) > 5.0:
+        raise HTTPException(422, "Prediction timestamp outside sync window")
+
+    try:
+        prediction = TrajectoryPrediction(
+            track_id=payload.track_id,
+            generated_at_sec=payload.generated_at_sec,
+            model_name=payload.model_name,
+            points=tuple(
+                PredictedPoint(
+                    timestamp_sec=point.timestamp_sec,
+                    center_x=point.center_x,
+                    center_y=point.center_y,
+                    uncertainty_radius=point.uncertainty_radius,
+                )
+                for point in payload.points
+            ),
+            coordinate_frame=payload.coordinate_frame,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    with _lock:
+        active = _visual_history.active_tracks(now)
+
+        if prediction.track_id not in active:
+            raise HTTPException(422, "Prediction requires an active RGB track")
+
+        latest_observation_time = active[prediction.track_id][-1].timestamp_sec
+
+        if prediction.generated_at_sec < latest_observation_time:
+            raise HTTPException(
+                422, "Prediction predates the latest track observation"
+            )
+
+        existing = _latest_predictions.get(prediction.track_id)
+
+        if (
+            existing is not None
+            and prediction.generated_at_sec <= existing["generated_at_sec"]
+        ):
+            raise HTTPException(422, "Prediction timestamp must increase")
+
+        _latest_predictions[prediction.track_id] = prediction.as_payload()
+
+    return {"accepted": True, "track_id": prediction.track_id}
