@@ -683,30 +683,6 @@ class CameraTrackingApp(tk.Tk):
                 font=("Arial", 11),
             )
 
-        # Draw only a bounding box received from the backend/YOLO detector.
-        if self.current_frame is None and self.visual_detection_available and self.box_x_ratio is not None and self.box_y_ratio is not None:
-            box_w = (self.box_width_ratio or 0.12) * width
-            box_h = (self.box_height_ratio or 0.12) * height
-            center_x = self.box_x_ratio * width
-            center_y = self.box_y_ratio * height
-            x1 = center_x - box_w / 2
-            y1 = center_y - box_h / 2
-            self.camera_canvas.create_rectangle(
-                x1, y1, x1 + box_w, y1 + box_h,
-                outline=COLORS["tracking"], width=3,
-            )
-            # Display the backend-provided normalized coordinates beside the outline.
-            coordinate_text = (
-                f"YOLO {self.box_x_ratio:.2f}, {self.box_y_ratio:.2f}"
-            )
-            self.camera_canvas.create_text(
-                center_x,
-                max(12, y1 - 8),
-                text=coordinate_text,
-                fill=COLORS["tracking"],
-                font=("Arial", 9, "bold"),
-            )
-
         self._update_box_position_display()
 
     # Create a status panel with a colored value indicator.
