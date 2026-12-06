@@ -29,7 +29,7 @@ ALERTS_ENDPOINT = f"{BACKEND_URL}/api/v1/alerts/active"
 FRAME_ENDPOINT = f"{BACKEND_URL}/api/v1/camera/frame"
 
 # Backend polling interval in milliseconds.
-BACKEND_POLL_INTERVAL = 1000
+BACKEND_POLL_INTERVAL = 150
 
 # Color Palette
 COLORS = {
