@@ -80,7 +80,7 @@ from torch.utils.data import DataLoader
 
 
 def main():
-    # 1. Load the dataset and recreate your splits.
+    # Load the dataset and create splits
     print("Loading DADS...")
     dataset = load_dataset(DATASET_PATH)
     splits = create_splits(dataset)
@@ -100,8 +100,8 @@ def main():
         num_workers=0,
     )
 
-    # 3. Restore the feature extractor, including the
-    # normalization statistics you calculated earlier.
+    # Load the feature extractor and normalization statistics
+    
     extractor = FeatureExtraction()
 
     extractor.load_state_dict(
@@ -121,7 +121,7 @@ def main():
     extractor.eval()
     cnn.eval()
 
-    # 5. Get one batch from preprocessing.py.
+    # Load one batch
     waveforms, labels, valid_lengths = next(iter(train_loader))
 
     # 6. Run that batch through both modules.

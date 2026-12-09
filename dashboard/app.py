@@ -23,14 +23,14 @@ except ModuleNotFoundError:
 # Install dependencies first:
 # python -m pip install opencv-python pillow
 
-# Set this to the camera you want to use:
+# Camera selection
 # 0 = first camera, 1 = second camera, etc.
 CAMERA_INDEX = 0
 
 # FastAPI backend URL. Override it with the BACKEND_URL environment variable when needed.
 BACKEND_URL = os.getenv("BACKEND_URL", "http://127.0.0.1:8000").rstrip("/")
 
-# Backend endpoint paths. Change these only if your FastAPI route names differ.
+# FastAPI endpoint paths
 HEALTH_ENDPOINT = f"{BACKEND_URL}/api/v1/system/status"
 SENSORS_ENDPOINT = f"{BACKEND_URL}/api/v1/system/sensors"
 FUSION_ENDPOINT = f"{BACKEND_URL}/api/v1/dashboard/summary"

@@ -223,7 +223,7 @@ def main():
     print("Creating dataset splits...")
     splits = create_splits(dataset)
 
-    # We use the training partition only.
+    # Use only the training partition
     # Deterministic segmentation for reproducible stats.
     train_dataset = DroneAudio(
         splits["train"],
