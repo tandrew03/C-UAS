@@ -67,3 +67,12 @@ Thumbs.db
 
 # Generated runtime and evaluation logs
 logs/
+
+# Local experiments and generated artifacts
+/lab_capture/
+/device_backups/
+/thermal_preview.png
+*.cache
+*.y16
+*.jsonl
+.ipynb_checkpoints/

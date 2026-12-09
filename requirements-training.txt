@@ -1,8 +1,0 @@
-﻿# Dataset preparation, acoustic training, and thermal YOLO training
--r requirements.txt
-
-torchaudio
-torchvision
-datasets>=3.0
-pyarrow>=18.0
-ultralytics>=8.3

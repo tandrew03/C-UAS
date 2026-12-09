@@ -9,3 +9,7 @@ soundfile>=0.12
 opencv-python>=4.10
 Pillow>=11.0
 requests>=2.32
+
+# RGB inference and camera support
+ultralytics>=8.3
+pypylon
