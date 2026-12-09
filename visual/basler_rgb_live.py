@@ -1,4 +1,4 @@
-﻿"""Basler RGB capture, YOLO tracking, and local gateway publishing.
+"""Basler RGB capture, YOLO tracking, and local gateway publishing.
 
 Run from the repository root:
 python -m visual.basler_rgb_live --weights path/to/rgb_best.pt
@@ -14,6 +14,7 @@ import cv2
 import requests
 
 from visual.rgb_gateway_publish import publish_rgb_result
+from visual.rgb_prediction_overlay import draw_predictions
 
 
 class GatewayHTTPClient:
@@ -113,6 +114,7 @@ def main():
     session = requests.Session()
     client = GatewayHTTPClient(session, args.gateway)
 
+    predictors = {}
     frame_index = 0
     last_sent = 0.0
 
@@ -153,6 +155,9 @@ def main():
             )[0]
 
             now = time.monotonic()
+            frame = draw_predictions(
+                frame, detection, predictors, now
+            )
 
             if now - last_sent < 1.0 / args.publish_fps:
                 continue

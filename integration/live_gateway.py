@@ -397,3 +397,21 @@ def post_trajectory_prediction(payload: TrajectoryPayload):
         _latest_predictions[prediction.track_id] = prediction.as_payload()
 
     return {"accepted": True, "track_id": prediction.track_id}
+
+_diagnostic_data = {}
+
+@app.post("/api/v1/diagnostics/{sensor}")
+def post_diagnostics(sensor: str, payload: dict):
+    _diagnostic_data[sensor] = {
+        **payload,
+        "received_at": time.time()
+    }
+    return {"accepted": True}
+
+@app.get("/api/v1/diagnostics")
+def get_diagnostics():
+    return {
+        sensor: data
+        for sensor, data in _diagnostic_data.items()
+        if time.time() - data["received_at"] < 5
+    }

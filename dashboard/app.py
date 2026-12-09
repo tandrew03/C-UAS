@@ -35,7 +35,7 @@ HEALTH_ENDPOINT = f"{BACKEND_URL}/api/v1/system/status"
 SENSORS_ENDPOINT = f"{BACKEND_URL}/api/v1/system/sensors"
 FUSION_ENDPOINT = f"{BACKEND_URL}/api/v1/dashboard/summary"
 ALERTS_ENDPOINT = f"{BACKEND_URL}/api/v1/alerts/active"
-FRAME_ENDPOINT = f"{BACKEND_URL}/api/v1/camera/frame"
+FRAME_ENDPOINT = "http://127.0.0.1:8002/api/v1/camera/frame"
 
 # Backend polling interval in milliseconds.
 BACKEND_POLL_INTERVAL = 1000
@@ -242,7 +242,7 @@ class CameraTrackingApp(tk.Tk):
         # Acoustic sensor information.
         acoustic_panel = self._panel(telemetry, 6)
         acoustic_panel.grid(row=0, column=0, sticky="ew", pady=(0, 5))
-        ttk.Label(acoustic_panel, text="Acoustic Branch (RECORDED)", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        ttk.Label(acoustic_panel, text="Acoustic Branch", style="Heading.TLabel").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.acoustic_vars = {
             "bearing": tk.StringVar(value="WAITING"),
@@ -271,7 +271,7 @@ class CameraTrackingApp(tk.Tk):
 
         ttk.Label(
             thermal_panel,
-            text="Thermal Branch (RECORDED)",
+            text="Thermal Branch",
             style="Heading.TLabel",
         ).grid(row=0, column=0, columnspan=2, sticky="w")
 
@@ -548,7 +548,7 @@ class CameraTrackingApp(tk.Tk):
             detection_text = str(detection)
             existing_entries = self.alert_list.get(0, "end")
             if detection_text not in existing_entries:
-                self.alert_list.insert("end", f"{datetime.now().strftime('%H:%M:%S')} — {detection_text}")
+                self.alert_list.insert("end", f"{datetime.now().strftime('%H:%M:%S')} â€” {detection_text}")
                 self.alert_list.see("end")
 
     def _apply_health_payload(self, payload):
@@ -623,6 +623,43 @@ class CameraTrackingApp(tk.Tk):
         )
         if not isinstance(data, dict):
             return
+
+        if not replay_mode:
+            try:
+                import urllib.request
+                import json
+                with urllib.request.urlopen(
+                    f"{BACKEND_URL}/api/v1/diagnostics",
+                    timeout=0.5
+                ) as response:
+                    diagnostics = json.load(response)
+                if "acoustic" in diagnostics:
+                    data["acoustic"] = diagnostics["acoustic"]
+                if "thermal" in diagnostics:
+                    data["thermal"] = diagnostics["thermal"]
+            except Exception:
+                pass
+
+        if not replay_mode:
+            try:
+                import urllib.request
+                import json
+                with urllib.request.urlopen(
+                    "http://127.0.0.1:8001/api/v1/dashboard/summary",
+                    timeout=0.5
+                ) as response:
+                    simulated = json.load(response)
+
+                data["operational_state"] = simulated.get(
+                    "operational_state", "HOLD"
+                )
+                data["fusion_reason"] = "SIMULATED: " + str(
+                    simulated.get("fusion_reason", "")
+                )
+                data["ptz_command_authorized"] = False
+
+            except Exception:
+                pass
 
         # The acoustic branch may be nested or may be returned directly
         # using the database column names from acoustic_observations.
@@ -895,7 +932,7 @@ class CameraTrackingApp(tk.Tk):
     def _write_log(self, message):
         if hasattr(self, "log"):
             timestamp = datetime.now().strftime("%H:%M:%S")
-            self.log.insert("end", f"{timestamp} — {message}\n")
+            self.log.insert("end", f"{timestamp} â€” {message}\n")
             self.log.see("end")
 
     # Alerts are now received from the backend; manual triggering is disabled.
